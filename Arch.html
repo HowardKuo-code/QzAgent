@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QzAgent – Vocabulary Study App Architecture</title>
+<style>
+  :root {
+    --bg: #fafaf8; --fg: #1f2328; --muted: #656d76; --line: #d8dee4;
+    --card: #ffffff; --accent: #2f6feb; --accent-soft: #eaf1ff;
+    --warn: #9a6700; --warn-soft: #fff8c5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 -apple-system, "Segoe UI", "Noto Sans TC", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 4px; }
+  h2 { font-size: 1.35rem; margin: 48px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  nav { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 20px; }
+  nav ol { margin: 0; padding-left: 20px; columns: 2; }
+  a { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; background: var(--card); font-size: 0.93rem; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; font-weight: 600; }
+  code { font-family: Consolas, "Cascadia Code", monospace; font-size: 0.88em; background: #eff1f3; padding: 1px 5px; border-radius: 4px; }
+  pre { background: #1f2328; color: #e6edf3; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+  pre code { background: none; padding: 0; color: inherit; }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 16px 0; }
+  .decision { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 12px 0; }
+  .decision strong:first-child { color: var(--warn); }
+  figure { margin: 16px 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 8px; text-align: center; }
+  svg text { font-family: -apple-system, "Segoe UI", sans-serif; }
+  .tag { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 10px; background: #eff1f3; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>QzAgent – Vocabulary Study App</h1>
+<p class="meta">Architecture draft v0.2 (local-first) · 2026-12-09 · Status: <span class="tag">for review</span></p>
+
+<nav>
+  <ol>
+    <li><a href="#goals">Goals &amp; scope</a></li>
+    <li><a href="#overview">Architecture overview</a> · <a href="#local">local mode</a></li>
+    <li><a href="#components">Components</a></li>
+    <li><a href="#data">Data model (DynamoDB)</a></li>
+    <li><a href="#api">API design</a></li>
+    <li><a href="#flows">Key flows</a></li>
+    <li><a href="#frontend">Frontend pages</a></li>
+    <li><a href="#deploy">Deployment &amp; repo layout</a></li>
+    <li><a href="#cost">Cost estimate</a></li>
+    <li><a href="#decisions">Open decisions</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="goals">1. Goals &amp; scope</h2>
+<p>A web page for studying vocabulary that records each word you learn and each review you do, and shows a summary of your progress: how many words you know, how many you studied each day, and your streak.</p>
+
+<h3>In scope (v1)</h3>
+<ul>
+  <li>Add, edit, delete and list vocabulary words (word, meaning, example sentence, tags).</li>
+  <li>Review words flashcard-style and mark each one <em>remembered</em> or <em>forgot</em>.</li>
+  <li>Dashboard: total words, words mastered, words added / reviewed per day, study streak.</li>
+  <li>Serverless on AWS: static HTML page, API Gateway, Lambda, DynamoDB.</li>
+</ul>
+
+<h3>Out of scope (v1)</h3>
+<ul>
+  <li>Automatic dictionary lookup, audio pronunciation, AI-generated examples (candidates for later).</li>
+  <li>Mobile app; the page should simply be responsive.</li>
+  <li>Sharing word lists between users.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="overview">2. Architecture overview</h2>
+
+<figure>
+<svg viewBox="0 0 880 300" width="100%" role="img" aria-label="Architecture diagram">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#656d76"/>
+    </marker>
+  </defs>
+
+  <!-- Browser -->
+  <rect x="20" y="110" width="140" height="80" rx="10" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+  <text x="90" y="145" text-anchor="middle" font-size="15" font-weight="600">Browser</text>
+  <text x="90" y="166" text-anchor="middle" font-size="12" fill="#656d76">index.html + JS</text>
+
+  <!-- CloudFront + S3 -->
+  <rect x="240" y="20" width="170" height="70" rx="10" fill="#f3f4f6" stroke="#8c959f"/>
+  <text x="325" y="50" text-anchor="middle" font-size="14" font-weight="600">CloudFront + S3</text>
+  <text x="325" y="70" text-anchor="middle" font-size="12" fill="#656d76">static hosting</text>
+
+  <!-- Cognito -->
+  <rect x="240" y="210" width="170" height="70" rx="10" fill="#f3f4f6" stroke="#8c959f"/>
+  <text x="325" y="240" text-anchor="middle" font-size="14" font-weight="600">Cognito</text>
+  <text x="325" y="260" text-anchor="middle" font-size="12" fill="#656d76">sign-in → JWT</text>
+
+  <!-- API Gateway -->
+  <rect x="300" y="115" width="170" height="70" rx="10" fill="#eaf1ff" stroke="#2f6feb" stroke-width="1.5"/>
+  <text x="385" y="145" text-anchor="middle" font-size="14" font-weight="600">API Gateway</text>
+  <text x="385" y="165" text-anchor="middle" font-size="12" fill="#656d76">HTTP API + JWT auth</text>
+
+  <!-- Lambda -->
+  <rect x="530" y="115" width="150" height="70" rx="10" fill="#eaf1ff" stroke="#2f6feb" stroke-width="1.5"/>
+  <text x="605" y="145" text-anchor="middle" font-size="14" font-weight="600">Lambda</text>
+  <text x="605" y="165" text-anchor="middle" font-size="12" fill="#656d76">vocab-api</text>
+
+  <!-- DynamoDB -->
+  <rect x="730" y="115" width="130" height="70" rx="10" fill="#eaf1ff" stroke="#2f6feb" stroke-width="1.5"/>
+  <text x="795" y="145" text-anchor="middle" font-size="14" font-weight="600">DynamoDB</text>
+  <text x="795" y="165" text-anchor="middle" font-size="12" fill="#656d76">VocabStudy table</text>
+
+  <!-- arrows -->
+  <line x1="160" y1="125" x2="238" y2="62" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="168" y="85" font-size="11" fill="#656d76">1. load page</text>
+
+  <line x1="160" y1="178" x2="238" y2="240" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="150" y="230" font-size="11" fill="#656d76">2. sign in</text>
+
+  <line x1="160" y1="150" x2="298" y2="150" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="178" y="142" font-size="11" fill="#656d76">3. fetch + JWT</text>
+
+  <line x1="385" y1="208" x2="385" y2="187" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <text x="392" y="203" font-size="10" fill="#656d76">verify</text>
+
+  <line x1="470" y1="150" x2="528" y2="150" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="680" y1="150" x2="728" y2="150" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr)"/>
+</svg>
+<figcaption>The page is static; all data goes through one HTTP API backed by a single Lambda function and a single DynamoDB table.</figcaption>
+</figure>
+
+<div class="callout">
+  <strong>Design principle:</strong> keep it small. One page, one Lambda, one table. Every piece runs on demand and costs almost nothing while idle.
+</div>
+
+<h3 id="local">2.1 Local mode: the current phase (no AWS account)</h3>
+<p>Until an AWS account exists, the whole system runs on this PC. The frontend, the Lambda handler code and the table design stay <strong>exactly the same</strong>; only the things around them are swapped for local stand-ins.</p>
+
+<figure>
+<svg viewBox="0 0 880 200" width="100%" role="img" aria-label="Local mode diagram">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#656d76"/>
+    </marker>
+  </defs>
+  <rect x="5" y="5" width="870" height="190" rx="12" fill="none" stroke="#8c959f" stroke-dasharray="6 4"/>
+  <text x="20" y="28" font-size="12" fill="#656d76">This PC</text>
+
+  <rect x="30" y="65" width="160" height="80" rx="10" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+  <text x="110" y="100" text-anchor="middle" font-size="15" font-weight="600">Browser</text>
+  <text x="110" y="121" text-anchor="middle" font-size="12" fill="#656d76">localhost:3000</text>
+
+  <rect x="270" y="50" width="330" height="110" rx="10" fill="#eaf1ff" stroke="#2f6feb" stroke-width="1.5"/>
+  <text x="435" y="78" text-anchor="middle" font-size="14" font-weight="600">Local server (Node.js) · port 3000</text>
+  <text x="435" y="102" text-anchor="middle" font-size="12" fill="#656d76">serves frontend/ files</text>
+  <text x="435" y="122" text-anchor="middle" font-size="12" fill="#656d76">turns /api/* requests into Lambda events</text>
+  <text x="435" y="142" text-anchor="middle" font-size="12" fill="#656d76">→ calls the same handler.js as on AWS</text>
+
+  <rect x="680" y="65" width="170" height="80" rx="10" fill="#eaf1ff" stroke="#2f6feb" stroke-width="1.5"/>
+  <text x="765" y="98" text-anchor="middle" font-size="14" font-weight="600">DynamoDB Local</text>
+  <text x="765" y="119" text-anchor="middle" font-size="12" fill="#656d76">Java · port 8000</text>
+
+  <line x1="190" y1="105" x2="268" y2="105" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="600" y1="105" x2="678" y2="105" stroke="#656d76" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <text x="765" y="172" text-anchor="middle" font-size="11" fill="#656d76">data saved in data/ folder</text>
+</svg>
+<figcaption>Local mode: same code, local stand-ins for API Gateway, Lambda and DynamoDB.</figcaption>
+</figure>
+
+<table>
+  <tr><th>On AWS (later)</th><th>Locally (now)</th><th>Notes</th></tr>
+  <tr><td>S3 + CloudFront</td><td>Local server serves <code>frontend/</code></td><td>Page and API on the same address, so no CORS setup is needed.</td></tr>
+  <tr><td>API Gateway</td><td>Local server, <code>/api/*</code> routes</td><td>Builds the same event object API Gateway would send (HTTP API payload v2).</td></tr>
+  <tr><td>Lambda</td><td><code>backend/src/handler.js</code> called directly</td><td><strong>Identical code</strong>; nothing in it knows whether it runs locally.</td></tr>
+  <tr><td>DynamoDB</td><td>DynamoDB Local (Amazon's free offline DynamoDB, runs on Java)</td><td>Selected by the environment variable <code>DYNAMO_ENDPOINT=http://localhost:8000</code>. Without it, the code talks to real DynamoDB.</td></tr>
+  <tr><td>Cognito</td><td>None: fixed user <code>local</code></td><td>The handler reads the user from the JWT if present, otherwise falls back to <code>local</code> (only allowed when running locally).</td></tr>
+</table>
+
+<h3>Daily use</h3>
+<pre><code>npm run db      # start DynamoDB Local (leave this window open)
+npm run dev     # start the local server
+                # then open http://localhost:3000</code></pre>
+<p>First time only: <code>npm install</code> and <code>npm run setup</code> (downloads DynamoDB Local and creates the table). Backup: copy the <code>data/</code> folder, or use the export button (JSON) on the Words page.</p>
+
+<h3>Moving to AWS later</h3>
+<ol>
+  <li>Create an AWS account, install the AWS CLI and SAM CLI.</li>
+  <li><code>sam deploy --guided</code> creates the table, Lambda, API, Cognito and S3 from <code>template.yaml</code>.</li>
+  <li>Run <code>npm run migrate</code> to copy local data into the cloud table.</li>
+  <li>Upload <code>frontend/</code> to S3 and point <code>api.js</code> at the new API URL.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="components">3. Components</h2>
+<table>
+  <tr><th>Component</th><th>Choice</th><th>Responsibility</th></tr>
+  <tr><td>Frontend</td><td>Plain HTML + CSS + vanilla JS (no build step). Chart via a small library such as Chart.js.</td><td>UI, flashcard review, dashboard charts. Calls the API with <code>fetch</code>.</td></tr>
+  <tr><td>Hosting</td><td>S3 bucket (private) + CloudFront</td><td>Serves the static files over HTTPS. During development the page can be opened locally.</td></tr>
+  <tr><td>Auth</td><td>Amazon Cognito User Pool (Hosted UI)</td><td>Sign-in; issues a JWT that identifies the user (<code>sub</code>). See <a href="#decisions">D1</a>.</td></tr>
+  <tr><td>API</td><td>API Gateway <strong>HTTP API</strong> with JWT authorizer, CORS enabled</td><td>Routes requests to Lambda; rejects unauthenticated calls before Lambda runs.</td></tr>
+  <tr><td>Backend</td><td>One Lambda function <code>vocab-api</code> (Node.js 22 or Python 3.13, see <a href="#decisions">D3</a>)</td><td>Validates input, reads/writes DynamoDB, keeps statistics counters up to date.</td></tr>
+  <tr><td>Database</td><td>DynamoDB, one table <code>VocabStudy</code>, on-demand capacity</td><td>Words, review history, daily and total statistics.</td></tr>
+  <tr><td>Logs</td><td>CloudWatch Logs</td><td>Lambda logs, 14-day retention.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="data">4. Data model (DynamoDB)</h2>
+<p>A <strong>single-table design</strong>: every item for a user shares the same partition key, so "everything about me" is one fast query. Keys are generic strings <code>pk</code> / <code>sk</code>.</p>
+
+<h3>Table: <code>VocabStudy</code></h3>
+<table>
+  <tr><th>Item type</th><th>pk</th><th>sk</th><th>Main attributes</th></tr>
+  <tr><td>Word</td><td><code>USER#&lt;userId&gt;</code></td><td><code>WORD#&lt;word&gt;</code></td>
+      <td><code>word</code>, <code>meaning</code>, <code>example</code>, <code>tags[]</code>, <code>status</code> (new / learning / mastered), <code>reviewCount</code>, <code>correctStreak</code>, <code>createdAt</code>, <code>lastReviewedAt</code>, <code>nextReviewAt</code></td></tr>
+  <tr><td>Review event</td><td><code>USER#&lt;userId&gt;</code></td><td><code>REVIEW#&lt;ISO timestamp&gt;#&lt;word&gt;</code></td>
+      <td><code>word</code>, <code>result</code> (remembered / forgot)</td></tr>
+  <tr><td>Daily stats</td><td><code>USER#&lt;userId&gt;</code></td><td><code>DAY#&lt;YYYY-MM-DD&gt;</code></td>
+      <td><code>wordsAdded</code>, <code>reviews</code>, <code>remembered</code>, <code>newlyMastered</code></td></tr>
+  <tr><td>Totals</td><td><code>USER#&lt;userId&gt;</code></td><td><code>STATS</code></td>
+      <td><code>totalWords</code>, <code>mastered</code>, <code>totalReviews</code>, <code>currentStreak</code>, <code>longestStreak</code>, <code>lastStudyDate</code></td></tr>
+</table>
+
+<h3>Global secondary index</h3>
+<table>
+  <tr><th>Index</th><th>pk</th><th>sk</th><th>Purpose</th></tr>
+  <tr><td><code>GSI1</code> (sparse)</td><td><code>USER#&lt;userId&gt;</code></td><td><code>nextReviewAt</code></td><td>"Which words are due for review now?" Only word items carry <code>nextReviewAt</code>, so the index stays small.</td></tr>
+</table>
+
+<h3>Access patterns</h3>
+<table>
+  <tr><th>Need</th><th>Operation</th></tr>
+  <tr><td>List my words</td><td>Query <code>pk = USER#id</code>, <code>sk begins_with WORD#</code> (paged)</td></tr>
+  <tr><td>Get / update / delete one word</td><td>GetItem / UpdateItem / DeleteItem on <code>WORD#&lt;word&gt;</code></td></tr>
+  <tr><td>Words due for review</td><td>Query GSI1, <code>nextReviewAt &lt;= now</code>, limit 20</td></tr>
+  <tr><td>Dashboard totals</td><td>GetItem <code>STATS</code> (one read, no counting)</td></tr>
+  <tr><td>Daily chart for last N days</td><td>Query <code>sk BETWEEN DAY#from AND DAY#to</code></td></tr>
+  <tr><td>Review history</td><td>Query <code>sk begins_with REVIEW#</code>, newest first</td></tr>
+</table>
+
+<div class="callout">
+  <strong>Why counters instead of counting?</strong> DynamoDB has no cheap <code>COUNT(*)</code>. The Lambda updates the <code>DAY#</code> and <code>STATS</code> items in the <strong>same transaction</strong> (<code>TransactWriteItems</code>) as the word or review write, so the dashboard is always one or two small reads and the numbers never drift apart.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="api">5. API design</h2>
+<p>Base URL: <code>https://&lt;api-id&gt;.execute-api.&lt;region&gt;.amazonaws.com</code>. Every request carries <code>Authorization: Bearer &lt;JWT&gt;</code>. The Lambda takes <code>userId</code> from the token, never from the request body.</p>
+
+<table>
+  <tr><th>Method</th><th>Path</th><th>Body / query</th><th>Result</th></tr>
+  <tr><td>GET</td><td><code>/words</code></td><td><code>?status=&amp;tag=&amp;cursor=</code></td><td>List of words + <code>nextCursor</code></td></tr>
+  <tr><td>POST</td><td><code>/words</code></td><td><code>{ word, meaning, example?, tags? }</code></td><td>201 + word; 409 if it already exists</td></tr>
+  <tr><td>PUT</td><td><code>/words/{word}</code></td><td><code>{ meaning?, example?, tags? }</code></td><td>Updated word</td></tr>
+  <tr><td>DELETE</td><td><code>/words/{word}</code></td><td>–</td><td>204</td></tr>
+  <tr><td>GET</td><td><code>/reviews/due</code></td><td><code>?limit=20</code></td><td>Words due for review</td></tr>
+  <tr><td>POST</td><td><code>/reviews</code></td><td><code>{ word, result: "remembered" | "forgot" }</code></td><td>Updated word (new status and next review time)</td></tr>
+  <tr><td>GET</td><td><code>/stats</code></td><td><code>?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code></td><td><code>{ totals, daily: [...] }</code></td></tr>
+</table>
+
+<h3>Example: <code>GET /stats?from=2026-12-03&amp;to=2026-12-09</code></h3>
+<pre><code>{
+  "totals": {
+    "totalWords": 342,
+    "mastered": 118,
+    "totalReviews": 1960,
+    "currentStreak": 6,
+    "longestStreak": 21
+  },
+  "daily": [
+    { "date": "2026-12-08", "wordsAdded": 12, "reviews": 40, "remembered": 33 },
+    { "date": "2026-12-09", "wordsAdded": 8,  "reviews": 25, "remembered": 22 }
+  ]
+}</code></pre>
+
+<h3>Errors</h3>
+<p>JSON body <code>{ "error": { "code": "WORD_EXISTS", "message": "..." } }</code> with status 400 (validation), 401 (no or invalid token, handled by API Gateway), 404, 409 or 500.</p>
+
+<!-- ============================================================ -->
+<h2 id="flows">6. Key flows</h2>
+
+<h3>6.1 Add a word</h3>
+<ol>
+  <li>Page sends <code>POST /words</code>.</li>
+  <li>Lambda runs one transaction:
+    <ul>
+      <li>Put <code>WORD#&lt;word&gt;</code> with the condition "does not exist yet" (otherwise 409).</li>
+      <li>Add 1 to <code>wordsAdded</code> on <code>DAY#&lt;today&gt;</code> (created on first use).</li>
+      <li>Add 1 to <code>totalWords</code> on <code>STATS</code> and update the streak.</li>
+    </ul>
+  </li>
+</ol>
+
+<h3>6.2 Review a word</h3>
+<ol>
+  <li>Page loads due words with <code>GET /reviews/due</code> and shows them as flashcards.</li>
+  <li>For each card the user picks <em>remembered</em> or <em>forgot</em>; the page sends <code>POST /reviews</code>.</li>
+  <li>Lambda computes the next review time using simple spaced repetition (below), then in one transaction updates the word, writes a <code>REVIEW#</code> event and adds to the <code>DAY#</code> and <code>STATS</code> counters.</li>
+</ol>
+
+<h3>6.3 Spaced repetition rule (v1, deliberately simple)</h3>
+<table>
+  <tr><th><code>correctStreak</code> after this review</th><th>Next review in</th><th>Status</th></tr>
+  <tr><td>0 (forgot)</td><td>10 minutes</td><td>learning</td></tr>
+  <tr><td>1</td><td>1 day</td><td>learning</td></tr>
+  <tr><td>2</td><td>3 days</td><td>learning</td></tr>
+  <tr><td>3</td><td>7 days</td><td>learning</td></tr>
+  <tr><td>4</td><td>14 days</td><td>learning</td></tr>
+  <tr><td>5 or more</td><td>30 days</td><td><strong>mastered</strong></td></tr>
+</table>
+<p>This can later be replaced by SM-2 or FSRS without changing the data model.</p>
+
+<h3>6.4 Streak and "today"</h3>
+<p>"Today" is decided by the user's time zone, sent by the page as a header (<code>X-Timezone: Asia/Taipei</code>), so studying at 23:30 counts for the right day. A study day is any day with at least one word added or reviewed. When <code>lastStudyDate</code> is yesterday, the streak goes up by one; when it is older, the streak restarts at 1.</p>
+
+<!-- ============================================================ -->
+<h2 id="frontend">7. Frontend pages</h2>
+<p>One <code>index.html</code> with four views switched by URL hash (<code>#dashboard</code>, <code>#words</code>, <code>#add</code>, <code>#review</code>), so no framework or build step is needed.</p>
+<table>
+  <tr><th>View</th><th>Content</th></tr>
+  <tr><td>Dashboard</td><td>Stat tiles: total words, mastered, due today, current streak. Bar chart: words added and reviewed per day for the last 30 days.</td></tr>
+  <tr><td>Words</td><td>Searchable, filterable list (by status or tag) with edit and delete.</td></tr>
+  <tr><td>Add</td><td>Form: word, meaning, example, tags. Keeps focus in the form so many words can be entered quickly.</td></tr>
+  <tr><td>Review</td><td>Flashcard: show the word → reveal the meaning → Remembered / Forgot. Keyboard shortcuts (Space, 1, 2).</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="deploy">8. Deployment &amp; repo layout</h2>
+<p>Infrastructure as code with <strong>AWS SAM</strong>: one <code>template.yaml</code> defines the table, Lambda, HTTP API, Cognito and the S3 bucket. <code>sam deploy</code> creates or updates everything; the frontend is uploaded with <code>aws s3 sync</code>.</p>
+<pre><code>QzAgent/
+├── Arch.html              ← this document
+├── package.json           ← npm scripts: setup, db, dev, test, migrate
+├── template.yaml          ← SAM: DynamoDB, Lambda, HTTP API, Cognito, S3 (later)
+├── backend/
+│   ├── src/
+│   │   ├── handler.js     ← Lambda entry point + router
+│   │   ├── db.js          ← DynamoDB client (local or AWS by env var)
+│   │   ├── words.js
+│   │   ├── reviews.js
+│   │   ├── stats.js
+│   │   └── srs.js         ← spaced repetition rule
+│   └── tests/
+├── local/
+│   ├── server.js          ← local stand-in for API Gateway + Lambda
+│   ├── setup.js           ← downloads DynamoDB Local, creates the table
+│   └── migrate.js         ← copies local data to AWS (later)
+├── frontend/
+│   ├── index.html
+│   ├── app.js
+│   ├── api.js             ← fetch wrapper (adds the JWT on AWS)
+│   └── style.css
+├── tools/                 ← DynamoDB Local program (not committed to git)
+├── data/                  ← local database file (not committed to git)
+└── README.md</code></pre>
+
+<h3>Environments</h3>
+<ul>
+  <li><strong>local</strong> (now): everything on this PC, see <a href="#local">2.1</a>.</li>
+  <li><strong>dev</strong> (after AWS account): deployed stack, page opened from <code>localhost</code> (CORS allows it).</li>
+  <li><strong>prod</strong>: separate stack name; added later when needed.</li>
+</ul>
+
+<h3>Security</h3>
+<ul>
+  <li>The Lambda's IAM role may only touch the <code>VocabStudy</code> table and its index.</li>
+  <li>Every query is fixed to <code>pk = USER#&lt;userId from JWT&gt;</code>, so users can never read each other's data.</li>
+  <li>The S3 bucket is private; only CloudFront can read it.</li>
+  <li>API Gateway throttling (for example, 20 requests per second) limits the cost of abuse.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="cost">9. Cost estimate</h2>
+<p>At personal scale (one user, a few hundred requests a day) this should cost <strong>well under US$1 a month</strong>:</p>
+<ul>
+  <li>Lambda and DynamoDB on-demand: fit inside AWS's free usage allowances at this volume.</li>
+  <li>API Gateway HTTP API: about US$1 per million requests.</li>
+  <li>S3, CloudFront, Cognito: effectively free at this size.</li>
+</ul>
+<p>Check the current AWS pricing pages for your region before deploying.</p>
+
+<!-- ============================================================ -->
+<h2 id="decisions">10. Open decisions — please review</h2>
+
+<div class="decision">
+  <strong>D1 · Users and sign-in.</strong> <span class="tag">decided</span> Local mode: single user, no sign-in. On AWS: Cognito, because a public API without sign-in would be open to anyone who finds the URL. The data model already separates users, so this needs no migration.
+</div>
+
+<div class="decision">
+  <strong>D2 · What counts as "studied"?</strong> The dashboard can count words <em>added</em>, words <em>reviewed</em>, words <em>mastered</em>, or all three.<br>
+  <em>Recommendation:</em> track all three (the design above does) and show "mastered" as the headline number.
+</div>
+
+<div class="decision">
+  <strong>D3 · Lambda language.</strong> <span class="tag">decided</span> Node.js: the local server needs it anyway, and the frontend and backend share one language. Installed locally: Node.js 26; on AWS use the newest Node.js runtime Lambda offers. Avoid Node features newer than that runtime.
+</div>
+
+<div class="decision">
+  <strong>D7 · Where to run first.</strong> <span class="tag">decided</span> Run locally first (<a href="#local">2.1</a>), connect to AWS later.
+</div>
+
+<div class="decision">
+  <strong>D4 · Word identity.</strong> Is <code>run</code> (verb) a different entry from <code>run</code> (noun)?<br>
+  <em>Recommendation:</em> one entry per spelling (case-insensitive) in v1; several meanings go in the <code>meaning</code> field.
+</div>
+
+<div class="decision">
+  <strong>D5 · Language pair.</strong> English → Traditional Chinese only, or several languages?<br>
+  <em>Recommendation:</em> add an optional <code>language</code> attribute now so word lists can be split later.
+</div>
+
+<div class="decision">
+  <strong>D6 · AWS region.</strong> Choose the region closest to you (for example <code>ap-northeast-1</code> Tokyo or <code>ap-east-2</code>, if available to your account).
+</div>
+
+<!-- ============================================================ -->
+<h2 id="roadmap">11. Roadmap</h2>
+<table>
+  <tr><th>Phase</th><th>Deliverable</th></tr>
+  <tr><td>1 · local</td><td>Project skeleton, DynamoDB Local, table creation, local server.</td></tr>
+  <tr><td>2 · local</td><td>Words CRUD API and the Words / Add views.</td></tr>
+  <tr><td>3 · local</td><td>Review flow, spaced repetition, statistics counters.</td></tr>
+  <tr><td>4 · local</td><td>Dashboard with charts, JSON export/import for backup.</td></tr>
+  <tr><td>5 · AWS</td><td>SAM template, deploy Lambda + API + DynamoDB, migrate data.</td></tr>
+  <tr><td>6 · AWS</td><td>Cognito sign-in, S3 + CloudFront hosting.</td></tr>
+  <tr><td>Later</td><td>CSV import, dictionary lookup, pronunciation audio, AI example sentences.</td></tr>
+</table>
+
+</main>
+</body>
+</html>

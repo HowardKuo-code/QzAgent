@@ -1,0 +1,8 @@
+node_modules/
+# DynamoDB Local program (downloaded by npm run setup)
+tools/
+# Local database files
+data/
+dynamodb-local-metadata.json
+*.log
+.env

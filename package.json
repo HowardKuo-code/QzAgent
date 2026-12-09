@@ -1,0 +1,17 @@
+{
+  "name": "qzagent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vocabulary study app: HTML page + Lambda + DynamoDB (runs locally first)",
+  "type": "module",
+  "scripts": {
+    "setup": "node local/setup.js",
+    "db": "node local/db.js",
+    "dev": "node local/server.js",
+    "test": "node --test backend/tests/"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/lib-dynamodb": "^3.0.0"
+  }
+}
