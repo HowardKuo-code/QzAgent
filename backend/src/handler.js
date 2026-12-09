@@ -2,17 +2,20 @@
 // The same file runs on AWS and, through local/server.js, on this PC.
 import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { raw, TABLE } from "./db.js";
+import { HttpError } from "./errors.js";
+import { createWord, deleteWord, getWord, listWords, updateWord } from "./words.js";
 
-export class HttpError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+export { HttpError };
 
-// Routes are added here phase by phase (words, reviews, stats).
-const routes = [{ method: "GET", path: "/health", fn: health }];
+// Routes are added here phase by phase (reviews and stats come next).
+const routes = [
+  { method: "GET", path: "/health", fn: health },
+  { method: "GET", path: "/words", fn: listWords },
+  { method: "POST", path: "/words", fn: createWord },
+  { method: "GET", path: "/words/{word}", fn: getWord },
+  { method: "PUT", path: "/words/{word}", fn: updateWord },
+  { method: "DELETE", path: "/words/{word}", fn: deleteWord },
+];
 
 export async function handler(event) {
   const method = event.requestContext?.http?.method ?? "GET";

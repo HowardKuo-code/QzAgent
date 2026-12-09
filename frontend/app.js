@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { initWords, loadWords } from "./words.js";
 
 const VIEWS = ["dashboard", "words", "add", "review"];
 
@@ -11,13 +12,16 @@ function showView() {
   for (const a of document.querySelectorAll("nav a")) {
     a.classList.toggle("active", a.getAttribute("href") === `#${current}`);
   }
+  if (current === "words") loadWords();
+  if (current === "add") document.querySelector("#add-form [name=word]").focus();
 }
 
 async function checkStatus() {
   const el = document.getElementById("status");
   try {
-    const h = await api("/health");
-    el.textContent = `● 已連線（${h.items} 筆資料）`;
+    await api("/health");
+    el.textContent = "● 已連線";
+    el.title = "後端與資料庫正常";
     el.className = "status ok";
   } catch (err) {
     el.textContent = "● 資料庫未連線";
@@ -26,6 +30,8 @@ async function checkStatus() {
   }
 }
 
+initWords();
 window.addEventListener("hashchange", showView);
+window.addEventListener("data-changed", checkStatus);
 showView();
 checkStatus();

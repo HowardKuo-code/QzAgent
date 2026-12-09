@@ -22,4 +22,50 @@ nav a.active { background: var(--accent); color: #fff; }
 .status.ok { color: var(--ok); }
 .status.bad { color: var(--bad); }
 main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
-.placeholder { color: var(--muted); }
+.placeholder, .muted { color: var(--muted); }
+.muted { font-weight: normal; font-size: 0.9em; }
+
+/* Toolbar above the word list */
+.toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar h2 { margin: 0 auto 0 0; }
+input, select, textarea {
+  font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#word-search { min-width: 240px; }
+
+/* Word table */
+table.words { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+table.words th, table.words td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.words th { font-size: 0.85rem; color: var(--muted); font-weight: 600; background: #f6f8fa; }
+table.words td.word { font-weight: 600; }
+table.words .example { font-weight: normal; font-size: 0.85rem; color: var(--muted); font-style: italic; }
+.row-actions { white-space: nowrap; text-align: right; }
+.tag { display: inline-block; font-size: 0.78rem; padding: 0 8px; margin: 0 4px 2px 0; border-radius: 10px; background: #eff1f3; color: var(--muted); }
+.badge { font-size: 0.8rem; padding: 1px 8px; border-radius: 10px; white-space: nowrap; }
+.badge.new { background: #eff1f3; color: var(--muted); }
+.badge.learning { background: #fff8c5; color: #9a6700; }
+.badge.mastered { background: #dafbe1; color: var(--ok); }
+
+/* Forms */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
+.form { display: grid; gap: 14px; max-width: 560px; }
+.form label { display: grid; gap: 4px; font-weight: 600; font-size: 0.92rem; }
+.form label .muted { font-size: 0.82rem; }
+.actions { display: flex; align-items: center; gap: 12px; }
+button {
+  font: inherit; padding: 7px 18px; border-radius: 6px; border: 1px solid var(--accent);
+  background: var(--accent); color: #fff; cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+button.secondary { background: #fff; color: var(--fg); border-color: var(--line); }
+button.link { background: none; border: none; color: var(--accent); padding: 2px 6px; }
+button.link.danger { color: var(--bad); }
+.msg.ok { color: var(--ok); }
+.msg.bad { color: var(--bad); }
+.recent { padding-left: 20px; color: var(--muted); }
+.recent strong { color: var(--fg); }
+
+dialog { border: 1px solid var(--line); border-radius: 10px; padding: 24px; width: min(560px, 92vw); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+dialog h3 { margin: 0; }

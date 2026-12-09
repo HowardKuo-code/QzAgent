@@ -24,18 +24,59 @@
     <p class="placeholder">學習統計會在第 4 階段加入。</p>
   </section>
   <section id="view-words" class="view">
-    <h2>單字</h2>
-    <p class="placeholder">單字列表會在第 2 階段加入。</p>
+    <div class="toolbar">
+      <h2>單字 <span id="word-count" class="muted"></span></h2>
+      <input id="word-search" type="search" placeholder="搜尋單字、意思或標籤…">
+      <select id="word-status">
+        <option value="">全部狀態</option>
+        <option value="new">新的</option>
+        <option value="learning">學習中</option>
+        <option value="mastered">已精熟</option>
+      </select>
+    </div>
+    <table class="words">
+      <thead>
+        <tr><th>單字</th><th>意思</th><th>標籤</th><th>狀態</th><th>新增日期</th><th></th></tr>
+      </thead>
+      <tbody id="word-rows"></tbody>
+    </table>
+    <p id="word-empty" class="placeholder" hidden></p>
   </section>
+
   <section id="view-add" class="view">
-    <h2>新增</h2>
-    <p class="placeholder">新增單字會在第 2 階段加入。</p>
+    <h2>新增單字</h2>
+    <form id="add-form" class="card form" autocomplete="off">
+      <label>單字 <input name="word" required maxlength="100"></label>
+      <label>意思 <input name="meaning" required maxlength="500"></label>
+      <label>例句 <span class="muted">（選填）</span><textarea name="example" rows="2" maxlength="1000"></textarea></label>
+      <label>標籤 <span class="muted">（選填，用逗號分隔，例如：TOEIC, 動詞）</span><input name="tags"></label>
+      <div class="actions">
+        <button type="submit">新增</button>
+        <span id="add-msg" class="msg" role="status"></span>
+      </div>
+    </form>
+    <h3>這次新增的</h3>
+    <ul id="recent-added" class="recent"></ul>
   </section>
   <section id="view-review" class="view">
     <h2>複習</h2>
     <p class="placeholder">字卡複習會在第 3 階段加入。</p>
   </section>
 </main>
+
+<dialog id="edit-dialog">
+  <form id="edit-form" class="form">
+    <h3>編輯「<span id="edit-word"></span>」</h3>
+    <label>意思 <input name="meaning" required maxlength="500"></label>
+    <label>例句 <textarea name="example" rows="3" maxlength="1000"></textarea></label>
+    <label>標籤 <span class="muted">（用逗號分隔）</span><input name="tags"></label>
+    <div class="actions">
+      <button type="submit">儲存</button>
+      <button type="button" class="secondary" id="edit-cancel">取消</button>
+      <span id="edit-msg" class="msg bad" role="status"></span>
+    </div>
+  </form>
+</dialog>
 
 <script type="module" src="app.js"></script>
 </body>
