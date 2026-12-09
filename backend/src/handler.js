@@ -4,11 +4,14 @@ import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { raw, TABLE } from "./db.js";
 import { HttpError } from "./errors.js";
 import { createWord, deleteWord, getWord, listWords, updateWord } from "./words.js";
+import { listAnswers, recordAnswer } from "./answers.js";
 
 export { HttpError };
 
-// Routes are added here phase by phase (reviews and stats come next).
+// Routes are added here phase by phase (the dashboard's /stats comes next).
 const routes = [
+  { method: "POST", path: "/answers", fn: recordAnswer },
+  { method: "GET", path: "/answers", fn: listAnswers },
   { method: "GET", path: "/health", fn: health },
   { method: "GET", path: "/words", fn: listWords },
   { method: "POST", path: "/words", fn: createWord },

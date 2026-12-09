@@ -8,6 +8,7 @@
     "setup": "node local/setup.js",
     "db": "node local/db.js",
     "dev": "node local/server.js",
+    "seed": "node local/seed.js",
     "test": "node --test backend/tests/"
   },
   "dependencies": {

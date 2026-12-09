@@ -12,8 +12,7 @@ process.env.ALLOW_LOCAL_USER = "1";
 
 const { handler } = await import("../backend/src/handler.js");
 const { raw, TABLE } = await import("../backend/src/db.js");
-const { DescribeTableCommand, CreateTableCommand } = await import("@aws-sdk/client-dynamodb");
-const { tableDefinition } = await import("./tableDef.js");
+const { ensureTable } = await import("./ensureTable.js");
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -26,23 +25,6 @@ const TYPES = {
   ".png": "image/png",
   ".ico": "image/x-icon",
 };
-
-async function ensureTable() {
-  try {
-    await raw.send(new DescribeTableCommand({ TableName: TABLE }));
-    console.log(`Table ${TABLE} found.`);
-  } catch (err) {
-    if (err.name === "ResourceNotFoundException") {
-      await raw.send(new CreateTableCommand(tableDefinition(TABLE)));
-      console.log(`Table ${TABLE} created.`);
-    } else {
-      console.warn(
-        `⚠ Cannot reach DynamoDB Local at ${process.env.DYNAMO_ENDPOINT} (${err.name}).\n` +
-          `  Start it in another window with: npm run db, then restart npm run dev.`
-      );
-    }
-  }
-}
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -111,7 +93,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-await ensureTable();
+if (!(await ensureTable(raw, TABLE))) console.warn("  Then restart npm run dev.");
 // 127.0.0.1 only: there is no sign-in locally, so don't expose it to the network.
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`QzAgent running at http://localhost:${PORT}`);

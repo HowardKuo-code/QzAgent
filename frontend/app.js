@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { initWords, loadWords } from "./words.js";
+import { initReview, loadAnswers } from "./review.js";
 
 const VIEWS = ["dashboard", "words", "add", "review"];
 
@@ -14,6 +15,7 @@ function showView() {
   }
   if (current === "words") loadWords();
   if (current === "add") document.querySelector("#add-form [name=word]").focus();
+  if (current === "review") loadAnswers();
 }
 
 async function checkStatus() {
@@ -31,6 +33,7 @@ async function checkStatus() {
 }
 
 initWords();
+initReview();
 window.addEventListener("hashchange", showView);
 window.addEventListener("data-changed", checkStatus);
 showView();

@@ -13,7 +13,7 @@
     <a href="#dashboard">總覽</a>
     <a href="#words">單字</a>
     <a href="#add">新增</a>
-    <a href="#review">複習</a>
+    <a href="#review">測驗</a>
   </nav>
   <span id="status" class="status" title="後端連線狀態">連線中…</span>
 </header>
@@ -23,31 +23,55 @@
     <h2>總覽</h2>
     <p class="placeholder">學習統計會在第 4 階段加入。</p>
   </section>
+
+  <!-- ===== Words ===== -->
   <section id="view-words" class="view">
     <div class="toolbar">
       <h2>單字 <span id="word-count" class="muted"></span></h2>
+    </div>
+    <div class="toolbar filters">
       <input id="word-search" type="search" placeholder="搜尋單字、意思或標籤…">
+      <label>Day <input id="word-day-from" type="number" min="1" max="1000" placeholder="從"></label>
+      <label>到 <input id="word-day-to" type="number" min="1" max="1000" placeholder="到"></label>
+      <select id="word-exam">
+        <option value="">學測＋指考</option>
+        <option value="gsat">學測</option>
+        <option value="ast">指考</option>
+      </select>
       <select id="word-status">
         <option value="">全部狀態</option>
         <option value="new">新的</option>
         <option value="learning">學習中</option>
         <option value="mastered">已精熟</option>
       </select>
+      <button type="button" class="secondary" id="word-clear">清除篩選</button>
     </div>
     <table class="words">
       <thead>
-        <tr><th>單字</th><th>意思</th><th>標籤</th><th>狀態</th><th>新增日期</th><th></th></tr>
+        <tr><th>Day</th><th>單字</th><th>意思</th><th>類別</th><th>狀態</th><th></th></tr>
       </thead>
       <tbody id="word-rows"></tbody>
     </table>
     <p id="word-empty" class="placeholder" hidden></p>
   </section>
 
+  <!-- ===== Add ===== -->
   <section id="view-add" class="view">
     <h2>新增單字</h2>
     <form id="add-form" class="card form" autocomplete="off">
       <label>單字 <input name="word" required maxlength="100"></label>
       <label>意思 <input name="meaning" required maxlength="500"></label>
+      <div class="row">
+        <label>詞性 <span class="muted">（選填，例如 n./v.）</span><input name="pos" maxlength="40"></label>
+        <label>Day <span class="muted">（選填）</span><input name="day" type="number" min="1" max="1000"></label>
+        <label>類別
+          <select name="exam">
+            <option value="">（不分類）</option>
+            <option value="gsat">學測</option>
+            <option value="ast">指考</option>
+          </select>
+        </label>
+      </div>
       <label>例句 <span class="muted">（選填）</span><textarea name="example" rows="2" maxlength="1000"></textarea></label>
       <label>標籤 <span class="muted">（選填，用逗號分隔，例如：TOEIC, 動詞）</span><input name="tags"></label>
       <div class="actions">
@@ -58,9 +82,68 @@
     <h3>這次新增的</h3>
     <ul id="recent-added" class="recent"></ul>
   </section>
+
+  <!-- ===== Quiz ===== -->
   <section id="view-review" class="view">
-    <h2>複習</h2>
-    <p class="placeholder">字卡複習會在第 3 階段加入。</p>
+    <div id="quiz-setup" class="card form wide">
+      <h2>測驗</h2>
+      <div class="row">
+        <label>從 Day <input id="q-from" type="number" min="1" max="1000" value="1"></label>
+        <label>到 Day <input id="q-to" type="number" min="1" max="1000" value="1"></label>
+        <label>類別
+          <select id="q-exam">
+            <option value="">學測＋指考</option>
+            <option value="gsat">學測</option>
+            <option value="ast">指考</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>題型
+          <select id="q-mode">
+            <option value="choice">選擇題：看英文選中文</option>
+            <option value="spell">拼字：看中文寫英文</option>
+            <option value="self">字卡：自己判斷記不記得</option>
+          </select>
+        </label>
+        <label>題數
+          <select id="q-count">
+            <option value="10">10 題</option>
+            <option value="20" selected>20 題</option>
+            <option value="40">40 題</option>
+            <option value="0">全部</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="q-unmastered" checked> 只考還沒精熟的</label>
+      </div>
+      <div class="actions">
+        <button type="button" id="q-start">開始測驗</button>
+        <span id="q-msg" class="msg bad" role="status"></span>
+      </div>
+    </div>
+
+    <div id="quiz-card" class="card quiz" hidden>
+      <div class="quiz-top">
+        <span id="q-progress"></span>
+        <span id="q-score" class="muted"></span>
+        <button type="button" class="link" id="q-quit">結束測驗</button>
+      </div>
+      <div id="q-prompt" class="prompt"></div>
+      <div id="q-body" class="quiz-body"></div>
+      <div id="q-feedback" class="feedback" role="status"></div>
+      <p class="hint muted" id="q-hint"></p>
+    </div>
+
+    <div id="quiz-result" class="card" hidden></div>
+
+    <h3>答題紀錄 <span class="muted">（最近 50 筆）</span></h3>
+    <table class="words">
+      <thead>
+        <tr><th>時間</th><th>Day</th><th>單字</th><th>題型</th><th>你的答案</th><th>結果</th><th>花費</th></tr>
+      </thead>
+      <tbody id="answer-rows"></tbody>
+    </table>
+    <p id="answer-empty" class="placeholder" hidden>還沒有答題紀錄。</p>
   </section>
 </main>
 
@@ -68,6 +151,17 @@
   <form id="edit-form" class="form">
     <h3>編輯「<span id="edit-word"></span>」</h3>
     <label>意思 <input name="meaning" required maxlength="500"></label>
+    <div class="row">
+      <label>詞性 <input name="pos" maxlength="40"></label>
+      <label>Day <input name="day" type="number" min="1" max="1000"></label>
+      <label>類別
+        <select name="exam">
+          <option value="">（不分類）</option>
+          <option value="gsat">學測</option>
+          <option value="ast">指考</option>
+        </select>
+      </label>
+    </div>
     <label>例句 <textarea name="example" rows="3" maxlength="1000"></textarea></label>
     <label>標籤 <span class="muted">（用逗號分隔）</span><input name="tags"></label>
     <div class="actions">

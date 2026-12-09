@@ -14,7 +14,10 @@
 ```
 npm install
 npm run setup     # 下載 DynamoDB Local 到 tools/
+npm run seed      # 匯入學測／指考單字表（需先開著 npm run db）
 ```
+
+單字表：學測 3,759 字排在 Day 1–100，指考 1,894 字排在 Day 101–148，來源見 [seed/README.md](seed/README.md)。重複執行 `npm run seed` 不會覆蓋已存在或改過的單字。
 
 ## 每天使用
 

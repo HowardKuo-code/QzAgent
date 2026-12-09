@@ -4,12 +4,16 @@ import { doc, TABLE } from "./db.js";
 import { HttpError } from "./errors.js";
 import { todayIn } from "./dates.js";
 import { buildUpdate, statsWrites, transactWithStats, userPk } from "./stats.js";
+import { decodeCursor, encodeCursor } from "./paging.js";
 
 export const STATUSES = ["new", "learning", "mastered"];
+// gsat = 學測 (the 4000 list), ast = 指考 (the extra words up to 7000)
+export const EXAMS = ["gsat", "ast"];
+export const MAX_DAY = 1000;
 
 // One entry per spelling, case-insensitive (decision D4).
 export const wordKey = (word) => word.normalize("NFC").trim().toLowerCase();
-const wordSk = (word) => `WORD#${wordKey(word)}`;
+export const wordSk = (word) => `WORD#${wordKey(word)}`;
 
 function invalid(message) {
   return new HttpError(400, "VALIDATION", message);
@@ -42,6 +46,22 @@ function cleanTags(value) {
   return tags;
 }
 
+// day: integer 1..MAX_DAY; null clears it (update only). undefined = not given.
+function cleanDay(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_DAY) throw invalid(`day must be a whole number from 1 to ${MAX_DAY}`);
+  return n;
+}
+
+function cleanExam(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (!EXAMS.includes(value)) throw invalid(`exam must be one of ${EXAMS.join(", ")}`);
+  return value;
+}
+
 // create: word + meaning required. update: word not allowed (it is the key).
 export function validateWord(body, { create }) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -51,13 +71,37 @@ export function validateWord(body, { create }) {
     // meaning may be left out of an update, but never set to empty
     meaning: cleanString(body.meaning, "meaning", 500, { required: create || body.meaning !== undefined }),
     example: cleanString(body.example, "example", 1000, { required: false }),
+    pos: cleanString(body.pos, "pos", 40, { required: false }),
     tags: cleanTags(body.tags),
+    day: cleanDay(body.day),
+    exam: cleanExam(body.exam),
   };
   if (create) out.word = cleanString(body.word, "word", 100, { required: true });
   return out;
 }
 
-function publicWord(item) {
+// A new word item, as stored. Shared by the API and the seed import.
+export function newWordItem(userId, input, now) {
+  return {
+    pk: userPk(userId),
+    sk: wordSk(input.word),
+    word: input.word,
+    meaning: input.meaning,
+    pos: input.pos || undefined,
+    example: input.example || undefined,
+    tags: input.tags ?? [],
+    day: input.day ?? undefined,
+    exam: input.exam ?? undefined,
+    status: "new",
+    reviewCount: 0,
+    correctStreak: 0,
+    createdAt: now,
+    updatedAt: now,
+    nextReviewAt: now, // new words are due right away
+  };
+}
+
+export function publicWord(item) {
   const { pk, sk, ...rest } = item;
   return rest;
 }
@@ -66,20 +110,7 @@ export async function createWord({ userId, body, event }) {
   const input = validateWord(body, { create: true });
   const now = new Date().toISOString();
   const today = todayIn(event.headers?.["x-timezone"]);
-  const item = {
-    pk: userPk(userId),
-    sk: wordSk(input.word),
-    word: input.word,
-    meaning: input.meaning,
-    example: input.example || undefined,
-    tags: input.tags ?? [],
-    status: "new",
-    reviewCount: 0,
-    correctStreak: 0,
-    createdAt: now,
-    updatedAt: now,
-    nextReviewAt: now, // new words are due right away
-  };
+  const item = newWordItem(userId, input, now);
 
   await transactWithStats(
     userId,
@@ -91,23 +122,6 @@ export async function createWord({ userId, body, event }) {
       index === 0 ? new HttpError(409, "WORD_EXISTS", `"${input.word}" is already in your word list`) : null
   );
   return { status: 201, body: publicWord(item) };
-}
-
-// Cursor = opaque token for DynamoDB's LastEvaluatedKey.
-function encodeCursor(key) {
-  return key ? Buffer.from(JSON.stringify(key)).toString("base64url") : null;
-}
-function decodeCursor(cursor, pk) {
-  if (!cursor) return undefined;
-  try {
-    const key = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (key?.pk === pk && typeof key.sk === "string" && key.sk.startsWith("WORD#")) {
-      return { pk: key.pk, sk: key.sk };
-    }
-  } catch {
-    // fall through
-  }
-  throw invalid("invalid cursor");
 }
 
 export async function listWords({ userId, query }) {
@@ -126,6 +140,19 @@ export async function listWords({ userId, query }) {
     values[":tag"] = query.tag;
     filters.push("contains(#tags, :tag)");
   }
+  if (query.exam) {
+    if (!EXAMS.includes(query.exam)) throw invalid(`exam must be one of ${EXAMS.join(", ")}`);
+    names["#exam"] = "exam";
+    values[":exam"] = query.exam;
+    filters.push("#exam = :exam");
+  }
+  // Day range, e.g. ?dayFrom=1&dayTo=5 (either end may be left out).
+  if (query.dayFrom !== undefined || query.dayTo !== undefined) {
+    names["#day"] = "day";
+    values[":dayFrom"] = cleanDay(query.dayFrom) ?? 1;
+    values[":dayTo"] = cleanDay(query.dayTo) ?? MAX_DAY;
+    filters.push("#day BETWEEN :dayFrom AND :dayTo");
+  }
   const limit = Math.min(Math.max(Number(query.limit) || 200, 1), 500);
 
   const out = await doc.send(
@@ -135,7 +162,7 @@ export async function listWords({ userId, query }) {
       FilterExpression: filters.length ? filters.join(" AND ") : undefined,
       ExpressionAttributeNames: filters.length ? names : undefined,
       ExpressionAttributeValues: values,
-      ExclusiveStartKey: decodeCursor(query.cursor, pk),
+      ExclusiveStartKey: decodeCursor(query.cursor, pk, "WORD#"),
       Limit: limit,
     })
   );
@@ -147,14 +174,14 @@ export async function listWords({ userId, query }) {
   };
 }
 
-async function loadWord(userId, word) {
+export async function loadWord(userId, word) {
   const out = await doc.send(
     new GetCommand({ TableName: TABLE, Key: { pk: userPk(userId), sk: wordSk(word) } })
   );
   return out.Item ?? null;
 }
 
-const notFound = (word) => new HttpError(404, "NOT_FOUND", `"${word}" is not in your word list`);
+export const notFound = (word) => new HttpError(404, "NOT_FOUND", `"${word}" is not in your word list`);
 
 export async function getWord({ userId, params }) {
   const item = await loadWord(userId, params.word);
@@ -168,12 +195,14 @@ export async function updateWord({ userId, params, body }) {
   const remove = [];
   if (input.meaning !== undefined) set.meaning = input.meaning;
   if (input.tags !== undefined) set.tags = input.tags;
-  if (input.example !== undefined) {
-    if (input.example) set.example = input.example;
-    else remove.push("example"); // empty string clears the example
+  // Optional fields: empty string / null clears them.
+  for (const field of ["example", "pos", "day", "exam"]) {
+    if (input[field] === undefined) continue;
+    if (input[field] === null || input[field] === "") remove.push(field);
+    else set[field] = input[field];
   }
   if (Object.keys(set).length === 1 && !remove.length) {
-    throw invalid("nothing to update: send meaning, example or tags");
+    throw invalid("nothing to update: send meaning, example, pos, tags, day or exam");
   }
   try {
     const out = await doc.send(

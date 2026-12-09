@@ -42,7 +42,7 @@
 <main>
 
 <h1>QzAgent – Vocabulary Study App</h1>
-<p class="meta">Architecture draft v0.2 (local-first) · 2026-12-09 · Status: <span class="tag">for review</span></p>
+<p class="meta">Architecture draft v0.3 (local-first, word list + answer records) · 2026-12-09 · Status: <span class="tag">for review</span></p>
 
 <nav>
   <ol>
@@ -220,14 +220,16 @@ npm run dev     # start the local server
 <h3>Table: <code>VocabStudy</code></h3>
 <table>
   <tr><th>Item type</th><th>pk</th><th>sk</th><th>Main attributes</th></tr>
-  <tr><td>Word</td><td><code>USER#&lt;userId&gt;</code></td><td><code>WORD#&lt;word&gt;</code></td>
-      <td><code>word</code>, <code>meaning</code>, <code>example</code>, <code>tags[]</code>, <code>status</code> (new / learning / mastered), <code>reviewCount</code>, <code>correctStreak</code>, <code>createdAt</code>, <code>lastReviewedAt</code>, <code>nextReviewAt</code></td></tr>
-  <tr><td>Review event</td><td><code>USER#&lt;userId&gt;</code></td><td><code>REVIEW#&lt;ISO timestamp&gt;#&lt;word&gt;</code></td>
-      <td><code>word</code>, <code>result</code> (remembered / forgot)</td></tr>
+  <tr><td>Word</td><td><code>USER#&lt;userId&gt;</code></td><td><code>WORD#&lt;word, lower-case&gt;</code></td>
+      <td><code>word</code>, <code>meaning</code>, <code>pos</code> (part of speech), <code>example</code>, <code>tags[]</code>,
+          <code>day</code> (study day 1, 2, 3…), <code>exam</code> (<code>gsat</code> 學測 / <code>ast</code> 指考),
+          <code>status</code> (new / learning / mastered), <code>reviewCount</code>, <code>correctStreak</code>, <code>createdAt</code>, <code>lastReviewedAt</code>, <code>nextReviewAt</code></td></tr>
+  <tr><td>Answer record<br>(答題紀錄)</td><td><code>USER#&lt;userId&gt;</code></td><td><code>ANSWER#&lt;ISO time&gt;#&lt;word&gt;</code></td>
+      <td><code>answeredAt</code>, <code>word</code>, <code>day</code>, <code>exam</code>, <code>mode</code> (spell / choice / self), <code>answer</code> (what was answered), <code>expected</code>, <code>correct</code> (true/false), <code>durationMs</code></td></tr>
   <tr><td>Daily stats</td><td><code>USER#&lt;userId&gt;</code></td><td><code>DAY#&lt;YYYY-MM-DD&gt;</code></td>
-      <td><code>wordsAdded</code>, <code>reviews</code>, <code>remembered</code>, <code>newlyMastered</code></td></tr>
+      <td><code>wordsAdded</code>, <code>reviews</code>, <code>correct</code>, <code>newlyMastered</code></td></tr>
   <tr><td>Totals</td><td><code>USER#&lt;userId&gt;</code></td><td><code>STATS</code></td>
-      <td><code>totalWords</code>, <code>mastered</code>, <code>totalReviews</code>, <code>currentStreak</code>, <code>longestStreak</code>, <code>lastStudyDate</code></td></tr>
+      <td><code>totalWords</code>, <code>mastered</code>, <code>totalReviews</code>, <code>totalCorrect</code>, <code>currentStreak</code>, <code>longestStreak</code>, <code>lastStudyDate</code>, <code>version</code></td></tr>
 </table>
 
 <h3>Global secondary index</h3>
@@ -244,8 +246,16 @@ npm run dev     # start the local server
   <tr><td>Words due for review</td><td>Query GSI1, <code>nextReviewAt &lt;= now</code>, limit 20</td></tr>
   <tr><td>Dashboard totals</td><td>GetItem <code>STATS</code> (one read, no counting)</td></tr>
   <tr><td>Daily chart for last N days</td><td>Query <code>sk BETWEEN DAY#from AND DAY#to</code></td></tr>
-  <tr><td>Review history</td><td>Query <code>sk begins_with REVIEW#</code>, newest first</td></tr>
+  <tr><td>Words of a day range (e.g. Day 1–5)</td><td>Query <code>WORD#</code> items with a filter <code>day BETWEEN 1 AND 5</code>. Fine for one user's ~6,000 words; a dedicated index can be added if this gets slow.</td></tr>
+  <tr><td>Answer history (all, or for one word, or a time range)</td><td>Query <code>sk BETWEEN ANSWER#from AND ANSWER#to</code>, newest first</td></tr>
 </table>
+
+<h3>Word list (seed data)</h3>
+<p>The Taiwan high-school reference list (大考中心《高中英文參考詞彙表》) is imported with <code>npm run seed</code>: 5,653 words after cleaning. 學測 words (3,759) are spread over <strong>Day 1–100</strong> (37–38 a day); 指考-only words (1,894) follow at 40 a day on <strong>Day 101–148</strong>. Source, cleaning and licence notes: <code>seed/README.md</code>. <code>day</code> is a plain number for now; it can later be mapped to calendar dates.</p>
+
+<div class="callout">
+  <strong>Future: data on the user's device.</strong> The final product is meant to be an app that may keep this data on the device. Every record is already self-contained under the user's partition (words, answer records, stats), so the same items can be stored in a local database on the phone and synced to DynamoDB later.
+</div>
 
 <div class="callout">
   <strong>Why counters instead of counting?</strong> DynamoDB has no cheap <code>COUNT(*)</code>. The Lambda updates the <code>DAY#</code> and <code>STATS</code> items in the <strong>same transaction</strong> (<code>TransactWriteItems</code>) as the word or review write, so the dashboard is always one or two small reads and the numbers never drift apart.
@@ -257,12 +267,14 @@ npm run dev     # start the local server
 
 <table>
   <tr><th>Method</th><th>Path</th><th>Body / query</th><th>Result</th></tr>
-  <tr><td>GET</td><td><code>/words</code></td><td><code>?status=&amp;tag=&amp;cursor=</code></td><td>List of words + <code>nextCursor</code></td></tr>
-  <tr><td>POST</td><td><code>/words</code></td><td><code>{ word, meaning, example?, tags? }</code></td><td>201 + word; 409 if it already exists</td></tr>
-  <tr><td>PUT</td><td><code>/words/{word}</code></td><td><code>{ meaning?, example?, tags? }</code></td><td>Updated word</td></tr>
+  <tr><td>GET</td><td><code>/words</code></td><td><code>?dayFrom=&amp;dayTo=&amp;exam=&amp;status=&amp;tag=&amp;cursor=</code></td><td>List of words + <code>nextCursor</code></td></tr>
+  <tr><td>POST</td><td><code>/words</code></td><td><code>{ word, meaning, pos?, day?, exam?, example?, tags? }</code></td><td>201 + word; 409 if it already exists</td></tr>
+  <tr><td>GET</td><td><code>/words/{word}</code></td><td>–</td><td>One word</td></tr>
+  <tr><td>PUT</td><td><code>/words/{word}</code></td><td><code>{ meaning?, pos?, day?, exam?, example?, tags? }</code> (empty / null clears)</td><td>Updated word</td></tr>
   <tr><td>DELETE</td><td><code>/words/{word}</code></td><td>–</td><td>204</td></tr>
-  <tr><td>GET</td><td><code>/reviews/due</code></td><td><code>?limit=20</code></td><td>Words due for review</td></tr>
-  <tr><td>POST</td><td><code>/reviews</code></td><td><code>{ word, result: "remembered" | "forgot" }</code></td><td>Updated word (new status and next review time)</td></tr>
+  <tr><td>POST</td><td><code>/answers</code></td><td><code>{ word, mode: "spell" | "choice" | "self", answer?, correct?, durationMs? }</code></td><td>201 + the answer record (with <code>correct</code>) + the updated word. The server judges spell and choice answers; for self the client sends <code>correct</code>.</td></tr>
+  <tr><td>GET</td><td><code>/answers</code></td><td><code>?word=&amp;from=&amp;to=&amp;limit=&amp;cursor=</code></td><td>Answer records, newest first</td></tr>
+  <tr><td>GET</td><td><code>/reviews/due</code></td><td><code>?limit=20</code></td><td>Words due for review <span class="tag">later</span></td></tr>
   <tr><td>GET</td><td><code>/stats</code></td><td><code>?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code></td><td><code>{ totals, daily: [...] }</code></td></tr>
 </table>
 
@@ -299,11 +311,12 @@ npm run dev     # start the local server
   </li>
 </ol>
 
-<h3>6.2 Review a word</h3>
+<h3>6.2 Quiz and answer records</h3>
 <ol>
-  <li>Page loads due words with <code>GET /reviews/due</code> and shows them as flashcards.</li>
-  <li>For each card the user picks <em>remembered</em> or <em>forgot</em>; the page sends <code>POST /reviews</code>.</li>
-  <li>Lambda computes the next review time using simple spaced repetition (below), then in one transaction updates the word, writes a <code>REVIEW#</code> event and adds to the <code>DAY#</code> and <code>STATS</code> counters.</li>
+  <li>On the 測驗 page the user picks a day range (e.g. Day 1–3), 學測 / 指考, the question type and the number of questions. The page loads those words and shuffles them.</li>
+  <li>Question types: <strong>choice</strong> (see the English word, pick the meaning out of 4), <strong>spell</strong> (see the meaning, type the word; <code>achieve(ment)</code> accepts achieve or achievement), <strong>self</strong> (flashcard, the user says remembered or forgot).</li>
+  <li>Each answer is sent with <code>POST /answers</code>, including how long it took. Lambda judges it, computes the next review time (below), then in one transaction writes the <code>ANSWER#</code> record, updates the word and adds to the <code>DAY#</code> and <code>STATS</code> counters.</li>
+  <li>At the end the page shows the score and the wrong words, with "retry the wrong ones". The latest 50 answer records are listed under the quiz.</li>
 </ol>
 
 <h3>6.3 Spaced repetition rule (v1, deliberately simple)</h3>
@@ -327,9 +340,9 @@ npm run dev     # start the local server
 <table>
   <tr><th>View</th><th>Content</th></tr>
   <tr><td>Dashboard</td><td>Stat tiles: total words, mastered, due today, current streak. Bar chart: words added and reviewed per day for the last 30 days.</td></tr>
-  <tr><td>Words</td><td>Searchable, filterable list (by status or tag) with edit and delete.</td></tr>
-  <tr><td>Add</td><td>Form: word, meaning, example, tags. Keeps focus in the form so many words can be entered quickly.</td></tr>
-  <tr><td>Review</td><td>Flashcard: show the word → reveal the meaning → Remembered / Forgot. Keyboard shortcuts (Space, 1, 2).</td></tr>
+  <tr><td>Words</td><td>List filtered by day range, 學測 / 指考, status and text search, with edit and delete.</td></tr>
+  <tr><td>Add</td><td>Form: word, meaning, part of speech, day, 學測 / 指考, example, tags. Keeps focus in the form so many words can be entered quickly.</td></tr>
+  <tr><td>測驗 (Quiz)</td><td>Setup (day range, type, count) → one question at a time with keyboard shortcuts → result with wrong words. Answer history table below.</td></tr>
 </table>
 
 <!-- ============================================================ -->
@@ -424,9 +437,10 @@ npm run dev     # start the local server
 <h2 id="roadmap">11. Roadmap</h2>
 <table>
   <tr><th>Phase</th><th>Deliverable</th></tr>
-  <tr><td>1 · local</td><td>Project skeleton, DynamoDB Local, table creation, local server.</td></tr>
-  <tr><td>2 · local</td><td>Words CRUD API and the Words / Add views.</td></tr>
-  <tr><td>3 · local</td><td>Review flow, spaced repetition, statistics counters.</td></tr>
+  <tr><td>1 · local</td><td>Project skeleton, DynamoDB Local, table creation, local server. <span class="tag">done</span></td></tr>
+  <tr><td>2 · local</td><td>Words CRUD API and the Words / Add views. <span class="tag">done</span></td></tr>
+  <tr><td>2b · local</td><td>Word list import (學測 + 指考, Day 1–148), <code>day</code> / <code>exam</code> fields, quiz page, answer records. <span class="tag">done</span></td></tr>
+  <tr><td>3 · local</td><td>"Due for review" quiz based on the spaced-repetition schedule.</td></tr>
   <tr><td>4 · local</td><td>Dashboard with charts, JSON export/import for backup.</td></tr>
   <tr><td>5 · AWS</td><td>SAM template, deploy Lambda + API + DynamoDB, migrate data.</td></tr>
   <tr><td>6 · AWS</td><td>Cognito sign-in, S3 + CloudFront hosting.</td></tr>

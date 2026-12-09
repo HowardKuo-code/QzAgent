@@ -93,6 +93,61 @@ test("words: create, duplicate, list, get, update, delete, stats", { skip }, asy
   assert.equal(days.Items[0].wordsAdded, 2); // deletes don't rewrite history
 });
 
+test("words: day / exam fields and filters", { skip }, async () => {
+  await call("POST", "/words", { word: "d1", meaning: "m", day: 1, exam: "gsat" });
+  await call("POST", "/words", { word: "d5", meaning: "m", day: 5, exam: "gsat" });
+  await call("POST", "/words", { word: "d120", meaning: "m", day: 120, exam: "ast" });
+
+  let r = await call("GET", "/words", undefined, { dayFrom: "1", dayTo: "5" });
+  assert.deepEqual(r.body.words.map((w) => w.word).sort(), ["d1", "d5"]);
+  r = await call("GET", "/words", undefined, { exam: "ast" });
+  assert.deepEqual(r.body.words.map((w) => w.word), ["d120"]);
+
+  r = await call("PUT", "/words/d5", { day: 6 });
+  assert.equal(r.body.day, 6);
+  r = await call("PUT", "/words/d5", { day: null, exam: "" });
+  assert.equal(r.body.day, undefined);
+  assert.equal(r.body.exam, undefined);
+});
+
+test("answers: spell / choice / self, schedule, stats, history", { skip }, async () => {
+  await call("POST", "/words", { word: "achieve(ment)", meaning: "達到", day: 2, exam: "gsat" });
+
+  let r = await call("POST", "/answers", { word: "achieve(ment)", mode: "spell", answer: "Achievement", durationMs: 3200 });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.answer.correct, true);
+  assert.equal(r.body.answer.day, 2);
+  assert.equal(r.body.answer.durationMs, 3200);
+  assert.equal(r.body.word.correctStreak, 1);
+  assert.equal(r.body.word.status, "learning");
+
+  r = await call("POST", "/answers", { word: "achieve(ment)", mode: "choice", answer: "錯的意思" });
+  assert.equal(r.body.answer.correct, false);
+  assert.equal(r.body.answer.expected, "達到");
+  assert.equal(r.body.word.correctStreak, 0);
+
+  r = await call("POST", "/answers", { word: "achieve(ment)", mode: "self", correct: true });
+  assert.equal(r.body.answer.answer, "remembered");
+
+  r = await call("POST", "/answers", { word: "nope", mode: "self", correct: true });
+  assert.equal(r.status, 404);
+  r = await call("POST", "/answers", { word: "achieve(ment)", mode: "spell" });
+  assert.equal(r.status, 400);
+
+  r = await call("GET", "/words/achieve(ment)");
+  assert.equal(r.body.reviewCount, 3);
+
+  r = await call("GET", "/answers", undefined, { word: "achieve(ment)" });
+  assert.equal(r.body.answers.length, 3);
+  assert.deepEqual(r.body.answers.map((a) => a.mode), ["self", "choice", "spell"]); // newest first
+  assert.equal(r.body.answers[0].pk, undefined);
+
+  r = await call("GET", "/answers", undefined, { from: "2000-01-01", to: "2000-01-02" });
+  assert.equal(r.body.answers.length, 0);
+  r = await call("GET", "/answers", undefined, { from: "not a date" });
+  assert.equal(r.status, 400);
+});
+
 test("words: validation errors", { skip }, async () => {
   let r = await call("POST", "/words", { word: "x" });
   assert.equal(r.status, 400);
