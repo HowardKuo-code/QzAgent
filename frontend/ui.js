@@ -3,7 +3,7 @@ import { api } from "./api.js";
 
 export const STATUS_LABELS = { new: "新的", learning: "學習中", mastered: "已精熟" };
 export const EXAM_LABELS = { gsat: "學測", ast: "指考" };
-export const MODE_LABELS = { choice: "選擇", spell: "拼字", self: "字卡" };
+export const MODE_LABELS = { "en-zh": "英→中", "zh-en": "中→英", choice: "英→中", spell: "拼字", self: "字卡" };
 
 const ERROR_TEXT = {
   WORD_EXISTS: "這個單字已經在單字本裡了",
@@ -17,7 +17,10 @@ export const $ = (id) => document.getElementById(id);
 
 // el("td", { className: "x" }, "text", childNode)
 export function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
+  // dataset is read-only on elements: copy its entries instead of assigning it.
+  const { dataset, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  if (dataset) Object.assign(node.dataset, dataset);
   node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
   return node;
 }

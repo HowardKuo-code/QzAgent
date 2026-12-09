@@ -148,6 +148,40 @@ test("answers: spell / choice / self, schedule, stats, history", { skip }, async
   assert.equal(r.status, 400);
 });
 
+test("answers: en-zh / zh-en multiple choice update only the question word", { skip }, async () => {
+  await call("POST", "/words", { word: "cat", meaning: "貓", day: 3 });
+  await call("POST", "/words", { word: "dog", meaning: "狗", day: 3 });
+
+  // zh-en: shown 貓, picked "dog" (wrong). Only "cat" is updated.
+  let r = await call("POST", "/answers", { word: "cat", mode: "zh-en", answer: "dog" });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.answer.correct, false);
+  assert.equal(r.body.answer.expected, "cat");
+  assert.equal(r.body.answer.word, "cat");
+  assert.equal(r.body.word.word, "cat");
+  assert.equal(r.body.word.status, "learning");
+
+  r = await call("GET", "/words/dog");
+  assert.equal(r.body.reviewCount, 0);
+  assert.equal(r.body.status, "new");
+
+  // zh-en correct, then en-zh correct and wrong.
+  r = await call("POST", "/answers", { word: "cat", mode: "zh-en", answer: "cat" });
+  assert.equal(r.body.answer.correct, true);
+  r = await call("POST", "/answers", { word: "dog", mode: "en-zh", answer: "狗" });
+  assert.equal(r.body.answer.correct, true);
+  assert.equal(r.body.answer.expected, "狗");
+  r = await call("POST", "/answers", { word: "dog", mode: "en-zh", answer: "貓" });
+  assert.equal(r.body.answer.correct, false);
+
+  r = await call("GET", "/words/cat");
+  assert.equal(r.body.reviewCount, 2);
+  assert.equal(r.body.correctStreak, 1);
+  r = await call("GET", "/words/dog");
+  assert.equal(r.body.reviewCount, 2);
+  assert.equal(r.body.correctStreak, 0);
+});
+
 test("words: validation errors", { skip }, async () => {
   let r = await call("POST", "/words", { word: "x" });
   assert.equal(r.status, 400);

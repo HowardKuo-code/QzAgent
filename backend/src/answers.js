@@ -12,10 +12,13 @@ import { isCorrectSpelling, nextReview } from "./srs.js";
 import { loadWord, notFound, publicWord, wordKey } from "./words.js";
 import { decodeCursor, encodeCursor } from "./paging.js";
 
-// spell:  shown the meaning, typed the English word   (server checks)
-// choice: picked one meaning out of several options  (server checks)
-// self:   flashcard, user says remembered or forgot   (client sends correct)
-export const MODES = ["spell", "choice", "self"];
+// en-zh:  shown the English word, picked its Chinese meaning out of 4 (server checks)
+// zh-en:  shown the Chinese meaning, picked the English word out of 4 (server checks)
+// spell:  shown the meaning, typed the English word                   (server checks)
+// self:   flashcard, user says remembered or forgot                   (client sends correct)
+// choice: older name for en-zh, still accepted
+// Whatever was picked, only the question word (body.word) is updated.
+export const MODES = ["en-zh", "zh-en", "spell", "self", "choice"];
 
 const invalid = (message) => new HttpError(400, "VALIDATION", message);
 
@@ -41,9 +44,13 @@ function validateAnswer(body) {
   return { word: body.word, mode: body.mode, answer: body.answer, correct: body.correct, durationMs };
 }
 
+// The English word is the expected answer when the question shows Chinese.
+const answersInEnglish = (mode) => mode === "spell" || mode === "zh-en";
+
 function judge(mode, item, input) {
   if (mode === "spell") return isCorrectSpelling(item.word, input.answer);
-  if (mode === "choice") return input.answer.trim() === item.meaning.trim();
+  if (mode === "zh-en") return input.answer.trim() === item.word.trim();
+  if (mode === "en-zh" || mode === "choice") return input.answer.trim() === item.meaning.trim();
   return input.correct;
 }
 
@@ -79,7 +86,7 @@ export async function recordAnswer({ userId, body, event }) {
       exam: item.exam,
       mode: input.mode,
       answer: input.mode === "self" ? (correct ? "remembered" : "forgot") : input.answer,
-      expected: input.mode === "spell" ? item.word : item.meaning,
+      expected: answersInEnglish(input.mode) ? item.word : item.meaning,
       correct,
       answeredAt: nowIso,
       durationMs: input.durationMs,

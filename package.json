@@ -9,6 +9,7 @@
     "db": "node local/db.js",
     "dev": "node local/server.js",
     "seed": "node local/seed.js",
+    "tts": "node local/tts.js",
     "test": "node --test backend/tests/"
   },
   "dependencies": {

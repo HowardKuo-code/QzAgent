@@ -1,9 +1,16 @@
-// "測驗" view: quiz on a day range, record every answer, show answer history.
+// "小考" view: multiple-choice quiz on one day's words, record every answer,
+// show answer history.
+//   en-zh: shown the English word, pick the Chinese meaning out of 4
+//   zh-en: shown the Chinese meaning, pick the English word out of 4
+// Every answer is recorded for the QUESTION word only; the options that were
+// picked are never updated.
 import { api } from "./api.js";
 import { $, el, changed, errorText, fetchAllWords, EXAM_LABELS, MODE_LABELS } from "./ui.js";
+import * as speech from "./speech.js";
 
 let session = null;
-// session = { mode, items, pool, i, right, wrong: [], shownAt, answered, revealed }
+// session = { mode, items, pool, i, right, wrong: [], shownAt, answered, options }
+// Sound plays only when a 🔊 button (or R) is pressed, never by itself.
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -19,25 +26,68 @@ function show(part) {
   $("quiz-result").hidden = part !== "result";
 }
 
-// ---------- Setup ----------
+// ---------- Setup: pick one day (Day 1 by default) ----------
+
+// Fills the day picker with every day that has words, e.g.
+// "Day 3・學測・38 字・精熟 5". Keeps the current choice when refreshed.
+export async function loadDays() {
+  const select = $("q-day");
+  const chosen = select.value;
+  try {
+    const words = await fetchAllWords();
+    const days = new Map();
+    for (const w of words) {
+      if (w.day === undefined) continue;
+      const d = days.get(w.day) ?? { total: 0, mastered: 0, exams: new Set() };
+      d.total++;
+      if (w.status === "mastered") d.mastered++;
+      if (w.exam) d.exams.add(w.exam);
+      days.set(w.day, d);
+    }
+    if (!days.size) {
+      select.replaceChildren(el("option", { value: "" }, "還沒有分天的單字"));
+      return;
+    }
+    select.replaceChildren(
+      ...[...days.keys()].sort((a, b) => a - b).map((day) => {
+        const d = days.get(day);
+        const exams = [...d.exams].map((e) => EXAM_LABELS[e]).join("＋");
+        const parts = [`Day ${day}`, exams, `${d.total} 字`, d.mastered ? `精熟 ${d.mastered}` : null];
+        return el("option", { value: String(day) }, parts.filter(Boolean).join("・"));
+      })
+    );
+    // First load: the first day (Day 1). Later refreshes keep what was chosen.
+    select.value = chosen && days.has(Number(chosen)) ? chosen : select.options[0].value;
+  } catch (err) {
+    select.replaceChildren(el("option", { value: "" }, "載入失敗"));
+    $("q-msg").textContent = errorText(err);
+  }
+}
+
+function stepDay(delta) {
+  const select = $("q-day");
+  const i = select.selectedIndex + delta;
+  if (i >= 0 && i < select.options.length) select.selectedIndex = i;
+}
 
 async function start() {
   const msg = $("q-msg");
   msg.textContent = "";
-  const from = Number($("q-from").value);
-  const to = Number($("q-to").value);
-  if (!from || !to || from > to) {
-    msg.textContent = "請輸入正確的 Day 範圍（從 ≤ 到）";
+  const day = Number($("q-day").value);
+  if (!day) {
+    msg.textContent = "請先選一天";
     return;
   }
   $("q-start").disabled = true;
   try {
-    const pool = await fetchAllWords({ dayFrom: from, dayTo: to, exam: $("q-exam").value });
+    const pool = await fetchAllWords({ dayFrom: day, dayTo: day });
+    if (pool.length < 2) {
+      msg.textContent = `Day ${day} 的單字太少，沒辦法出選擇題。`;
+      return;
+    }
     let items = $("q-unmastered").checked ? pool.filter((w) => w.status !== "mastered") : [...pool];
     if (!items.length) {
-      msg.textContent = pool.length
-        ? "這個範圍的單字都已精熟了！取消勾選「只考還沒精熟的」可以全部再考一次。"
-        : "這個範圍沒有單字。";
+      msg.textContent = `Day ${day} 的單字都已精熟了！取消勾選「只考還沒精熟的」可以全部再考一次。`;
       return;
     }
     const count = Number($("q-count").value);
@@ -59,88 +109,93 @@ function begin(mode, items, pool) {
 
 // ---------- One question ----------
 
+// The text shown for a word as the question / as an option, per mode.
+const questionText = (mode, w) => (mode === "zh-en" ? w.meaning : w.word);
+const optionText = (mode, w) => (mode === "zh-en" ? w.word : w.meaning);
+
+// The right word plus up to 3 other words from the same day, as options.
+// Words with the same meaning (or spelling) as the question are left out so
+// that only one option can be right.
+function makeOptions(mode, w) {
+  const seen = new Set([optionText(mode, w)]);
+  const others = [];
+  for (const x of shuffle([...session.pool])) {
+    if (others.length === 3) break;
+    const text = optionText(mode, x);
+    if (x.word === w.word || x.meaning === w.meaning || seen.has(text)) continue;
+    seen.add(text);
+    others.push(x);
+  }
+  return shuffle([w, ...others]);
+}
+
+// The question word alone (the 🔊 next to it).
+function speakPrompt() {
+  const s = session;
+  if (!s) return;
+  const w = s.items[s.i];
+  speech.play([s.mode === "zh-en" ? speech.chineseClip(w) : speech.englishClip(w)]);
+}
+
+// Question and options: "absolute，請回答中文，一，完全的，二，…" (🔊 button or R).
+function speakQuestion() {
+  const s = session;
+  if (!s) return;
+  const w = s.items[s.i];
+  const zhEn = s.mode === "zh-en";
+  const clips = [
+    zhEn ? speech.chineseClip(w) : speech.englishClip(w),
+    speech.phraseClip(zhEn ? "answer-en" : "answer-zh"),
+  ];
+  s.options.forEach((o, i) => {
+    clips.push(speech.phraseClip(String(i + 1)), zhEn ? speech.englishClip(o) : speech.chineseClip(o));
+  });
+  speech.play(clips);
+}
+
 function ask() {
   const s = session;
   const w = s.items[s.i];
   s.answered = false;
-  s.revealed = false;
   s.shownAt = performance.now();
   $("q-progress").textContent = `第 ${s.i + 1} / ${s.items.length} 題`;
   $("q-score").textContent = `答對 ${s.right}・答錯 ${s.wrong.length}`;
   $("q-feedback").replaceChildren();
-  const tag = [w.day ? `Day ${w.day}` : null, EXAM_LABELS[w.exam]].filter(Boolean).join("・");
 
-  if (s.mode === "spell") {
-    $("q-prompt").replaceChildren(
-      el("div", { className: "big" }, w.meaning),
-      el("div", { className: "muted" }, [w.pos, tag].filter(Boolean).join("　"))
-    );
-    const input = el("input", { id: "q-input", autocomplete: "off", spellcheck: false, placeholder: "輸入英文單字，按 Enter" });
-    const form = el("form", { className: "spell" }, input, el("button", { type: "submit" }, "送出"));
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (s.answered) next();
-      else if (input.value.trim()) submit({ answer: input.value });
-    });
-    $("q-body").replaceChildren(form);
-    input.focus();
-    $("q-hint").textContent = "Enter 送出／下一題";
-  } else {
-    $("q-prompt").replaceChildren(
-      el("div", { className: "big" }, w.word),
-      el("div", { className: "muted" }, [w.pos, tag].filter(Boolean).join("　"))
-    );
-    if (s.mode === "choice") renderChoices(w);
-    else renderFlashcard(w);
-  }
-}
-
-function renderChoices(w) {
-  // 3 wrong meanings from the same range (or fewer if the range is tiny).
-  const others = shuffle(
-    [...new Set(session.pool.filter((x) => x.meaning !== w.meaning).map((x) => x.meaning))]
-  ).slice(0, 3);
-  const options = shuffle([w.meaning, ...others]);
+  const tag = [w.pos, w.day ? `Day ${w.day}` : null, EXAM_LABELS[w.exam]].filter(Boolean).join("・");
+  $("q-prompt").replaceChildren(
+    el("div", { className: "big" },
+      questionText(s.mode, w),
+      el("button", { type: "button", className: "link speak", title: "唸這個字", onclick: speakPrompt }, "🔊")),
+    el("div", { className: "muted" }, tag)
+  );
+  s.options = makeOptions(s.mode, w);
   $("q-body").replaceChildren(
     el("div", { className: "choices" },
-      ...options.map((m, i) =>
-        el("button", {
+      ...s.options.map((o, i) => {
+        const text = optionText(s.mode, o);
+        return el("button", {
           type: "button",
           className: "choice",
-          dataset: { meaning: m },
-          onclick: () => submit({ answer: m }),
-        }, el("span", { className: "key" }, String(i + 1)), m)
-      ))
+          dataset: { value: text },
+          onclick: () => submit(text),
+        }, el("span", { className: "key" }, String(i + 1)), text);
+      }))
   );
-  $("q-hint").textContent = "按 1–4 選擇，Enter 下一題";
+  $("q-hint").textContent = "按 1–4 選擇，Enter 下一題，R 唸題目和選項";
 }
 
-function renderFlashcard(w) {
-  const reveal = () => {
-    session.revealed = true;
-    $("q-body").replaceChildren(
-      el("div", { className: "answer-reveal" }, w.meaning),
-      el("div", { className: "choices two" },
-        el("button", { type: "button", className: "choice bad", onclick: () => submit({ correct: false }) },
-          el("span", { className: "key" }, "1"), "忘了"),
-        el("button", { type: "button", className: "choice ok", onclick: () => submit({ correct: true }) },
-          el("span", { className: "key" }, "2"), "記得"))
-    );
-  };
-  $("q-body").replaceChildren(el("button", { type: "button", className: "secondary", onclick: reveal }, "顯示意思（空白鍵）"));
-  session.reveal = reveal;
-  $("q-hint").textContent = "空白鍵顯示意思，1 忘了、2 記得";
-}
-
-async function submit(payload) {
+async function submit(answer) {
   const s = session;
   if (!s || s.answered) return;
   s.answered = true;
+  speech.stop();
   const w = s.items[s.i];
   const durationMs = Math.round(performance.now() - s.shownAt);
   let result;
   try {
-    result = await api("/answers", { method: "POST", body: { word: w.word, mode: s.mode, durationMs, ...payload } });
+    // Always the question word: that is the word whose record is updated.
+    result = await api("/answers", { method: "POST", body: { word: w.word, mode: s.mode, answer, durationMs } });
   } catch (err) {
     s.answered = false;
     $("q-feedback").replaceChildren(el("span", { className: "bad" }, errorText(err)));
@@ -152,28 +207,20 @@ async function submit(payload) {
   else s.wrong.push(result.word);
   $("q-score").textContent = `答對 ${s.right}・答錯 ${s.wrong.length}`;
 
-  if (s.mode === "self") {
-    next(); // the user already judged it
-    return;
-  }
-  if (s.mode === "choice") {
-    for (const b of document.querySelectorAll("#q-body .choice")) {
-      b.disabled = true;
-      if (b.dataset.meaning === expected) b.classList.add("ok");
-      else if (b.dataset.meaning === payload.answer) b.classList.add("bad");
-    }
-  } else {
-    $("q-input").readOnly = true;
+  for (const b of document.querySelectorAll("#q-body .choice")) {
+    b.disabled = true;
+    if (b.dataset.value === expected) b.classList.add("ok");
+    else if (b.dataset.value === answer) b.classList.add("bad");
   }
   $("q-feedback").replaceChildren(
     correct
       ? el("span", { className: "ok" }, "✓ 答對了")
       : el("span", { className: "bad" }, "✗ 正確答案：", el("strong", {}, expected)),
     el("button", { type: "button", className: "next", onclick: next }, "下一題 →")
-  );
-}
+  );}
 
 function next() {
+  speech.stop();
   const s = session;
   s.i++;
   if (s.i >= s.items.length) finish();
@@ -183,11 +230,12 @@ function next() {
 // ---------- Result ----------
 
 function finish() {
+  speech.stop();
   const s = session;
   const answered = s.right + s.wrong.length;
   const pct = answered ? Math.round((s.right / answered) * 100) : 0;
   const children = [
-    el("h2", {}, "測驗結束"),
+    el("h2", {}, "小考結束"),
     el("p", { className: "big" }, `答對 ${s.right} / ${answered}（${pct}%）`),
   ];
   if (s.wrong.length) {
@@ -208,6 +256,7 @@ function finish() {
   $("quiz-result").replaceChildren(...children);
   show("result");
   loadAnswers();
+  loadDays(); // mastered counts may have changed
   changed();
 }
 
@@ -227,6 +276,11 @@ function quit() {
 const fmtTime = (iso) =>
   new Date(iso).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+function answerText(a) {
+  if (a.mode === "self") return a.correct ? "記得" : "忘了";
+  return a.answer;
+}
+
 export async function loadAnswers() {
   try {
     const { answers } = await api("/answers?limit=50");
@@ -237,7 +291,7 @@ export async function loadAnswers() {
           el("td", { className: "muted num" }, a.day ?? "–"),
           el("td", { className: "word" }, a.word),
           el("td", {}, MODE_LABELS[a.mode] ?? a.mode),
-          el("td", {}, a.mode === "self" ? (a.correct ? "記得" : "忘了") : a.answer),
+          el("td", {}, answerText(a)),
           el("td", {}, a.correct ? el("span", { className: "ok" }, "✓") : el("span", { className: "bad" }, "✗")),
           el("td", { className: "muted" }, a.durationMs !== undefined ? `${(a.durationMs / 1000).toFixed(1)} 秒` : ""))
       )
@@ -253,29 +307,23 @@ export async function loadAnswers() {
 
 function onKey(e) {
   if (!session || $("quiz-card").hidden || location.hash !== "#review") return;
-  if (e.target.tagName === "INPUT") return; // the spell form handles its own Enter
   if (e.key === "Enter" && e.target.tagName === "BUTTON") return; // a focused button handles Enter itself
-  const s = session;
-  if (e.key === "Enter" && s.answered) {
+  if (e.key === "Enter" && session.answered) {
     e.preventDefault();
     next();
-  } else if (s.mode === "choice" && !s.answered && /^[1-4]$/.test(e.key)) {
+  } else if (!session.answered && /^[1-4]$/.test(e.key)) {
     document.querySelectorAll("#q-body .choice")[Number(e.key) - 1]?.click();
-  } else if (s.mode === "self") {
-    if (e.key === " " && !s.revealed) {
-      e.preventDefault();
-      s.reveal();
-    } else if (s.revealed && (e.key === "1" || e.key === "2")) {
-      submit({ correct: e.key === "2" });
-    }
+  } else if (e.key === "r" || e.key === "R") {
+    speakQuestion();
   }
 }
 
 export function initReview() {
+  speech.loadManifest();
+  $("q-replay").addEventListener("click", speakQuestion);
   $("q-start").addEventListener("click", start);
   $("q-quit").addEventListener("click", quit);
-  $("q-from").addEventListener("change", () => {
-    if (Number($("q-to").value) < Number($("q-from").value)) $("q-to").value = $("q-from").value;
-  });
+  $("q-prev").addEventListener("click", () => stepDay(-1));
+  $("q-next").addEventListener("click", () => stepDay(1));
   document.addEventListener("keydown", onKey);
 }

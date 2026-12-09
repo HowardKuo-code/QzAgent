@@ -1,0 +1,204 @@
+{
+ "words": {
+  "abandon": {
+   "en": "en/abandon.mp3",
+   "zh": "zh/abandon.mp3",
+   "zhText": "遺棄；中止"
+  },
+  "ability": {
+   "en": "en/ability.mp3",
+   "zh": "zh/ability.mp3",
+   "zhText": "能力；才能"
+  },
+  "able": {
+   "en": "en/able.mp3",
+   "zh": "zh/able.mp3",
+   "zhText": "能；有能力的"
+  },
+  "aboard": {
+   "en": "en/aboard.mp3",
+   "zh": "zh/aboard.mp3",
+   "zhText": "在(船、飛機、車)上"
+  },
+  "about": {
+   "en": "en/about.mp3",
+   "zh": "zh/about.mp3",
+   "zhText": "關於"
+  },
+  "above": {
+   "en": "en/above.mp3",
+   "zh": "zh/above.mp3",
+   "zhText": "在…上面；優於，勝過"
+  },
+  "abroad": {
+   "en": "en/abroad.mp3",
+   "zh": "zh/abroad.mp3",
+   "zhText": "在(到)國外"
+  },
+  "abrupt": {
+   "en": "en/abrupt.mp3",
+   "zh": "zh/abrupt.mp3",
+   "zhText": "突然的；魯莽的"
+  },
+  "absence": {
+   "en": "en/absence.mp3",
+   "zh": "zh/absence.mp3",
+   "zhText": "缺席；缺少"
+  },
+  "absent": {
+   "en": "en/absent.mp3",
+   "zh": "zh/absent.mp3",
+   "zhText": "缺席的"
+  },
+  "absolute": {
+   "en": "en/absolute.mp3",
+   "zh": "zh/absolute.mp3",
+   "zhText": "完全的；絕對的"
+  },
+  "absorb": {
+   "en": "en/absorb.mp3",
+   "zh": "zh/absorb.mp3",
+   "zhText": "吸收；理解"
+  },
+  "abstract": {
+   "en": "en/abstract.mp3",
+   "zh": "zh/abstract.mp3",
+   "zhText": "抽象的"
+  },
+  "academic": {
+   "en": "en/academic.mp3",
+   "zh": "zh/academic.mp3",
+   "zhText": "學院的；學術的"
+  },
+  "accept": {
+   "en": "en/accept.mp3",
+   "zh": "zh/accept.mp3",
+   "zhText": "接受"
+  },
+  "acceptable": {
+   "en": "en/acceptable.mp3",
+   "zh": "zh/acceptable.mp3",
+   "zhText": "可以接受的"
+  },
+  "acceptance": {
+   "en": "en/acceptance.mp3",
+   "zh": "zh/acceptance.mp3",
+   "zhText": "接受"
+  },
+  "accident": {
+   "en": "en/accident.mp3",
+   "zh": "zh/accident.mp3",
+   "zhText": "事故"
+  },
+  "accidental": {
+   "en": "en/accidental.mp3",
+   "zh": "zh/accidental.mp3",
+   "zhText": "偶然的；意外的"
+  },
+  "accompany": {
+   "en": "en/accompany.mp3",
+   "zh": "zh/accompany.mp3",
+   "zhText": "陪同"
+  },
+  "accomplish": {
+   "en": "en/accomplish.mp3",
+   "zh": "zh/accomplish.mp3",
+   "zhText": "完成"
+  },
+  "account": {
+   "en": "en/account.mp3",
+   "zh": "zh/account.mp3",
+   "zhText": "帳戶；描述 / 認為；解釋"
+  },
+  "accountant": {
+   "en": "en/accountant.mp3",
+   "zh": "zh/accountant.mp3",
+   "zhText": "會計師"
+  },
+  "accuracy": {
+   "en": "en/accuracy.mp3",
+   "zh": "zh/accuracy.mp3",
+   "zhText": "正確(性)"
+  },
+  "accurate": {
+   "en": "en/accurate.mp3",
+   "zh": "zh/accurate.mp3",
+   "zhText": "準確的"
+  },
+  "accuse": {
+   "en": "en/accuse.mp3",
+   "zh": "zh/accuse.mp3",
+   "zhText": "把…歸咎(於)；指控"
+  },
+  "ache": {
+   "en": "en/ache.mp3",
+   "zh": "zh/ache.mp3",
+   "zhText": "疼痛"
+  },
+  "achieve(ment)": {
+   "en": "en/achieve_ment.mp3",
+   "zh": "zh/achieve_ment.mp3",
+   "zhText": "(n)完成；達到"
+  },
+  "acquaintance": {
+   "en": "en/acquaintance.mp3",
+   "zh": "zh/acquaintance.mp3",
+   "zhText": "熟人"
+  },
+  "acquire": {
+   "en": "en/acquire.mp3",
+   "zh": "zh/acquire.mp3",
+   "zhText": "取得"
+  },
+  "acquisition": {
+   "en": "en/acquisition.mp3",
+   "zh": "zh/acquisition.mp3",
+   "zhText": "取得；獲得物"
+  },
+  "acre": {
+   "en": "en/acre.mp3",
+   "zh": "zh/acre.mp3",
+   "zhText": "英畝"
+  },
+  "across": {
+   "en": "en/across.mp3",
+   "zh": "zh/across.mp3",
+   "zhText": "橫越"
+  },
+  "act": {
+   "en": "en/act.mp3",
+   "zh": "zh/act.mp3",
+   "zhText": "行動；表演"
+  },
+  "action": {
+   "en": "en/action.mp3",
+   "zh": "zh/action.mp3",
+   "zhText": "行動；作用"
+  },
+  "active": {
+   "en": "en/active.mp3",
+   "zh": "zh/active.mp3",
+   "zhText": "活躍的；積極的"
+  },
+  "activity": {
+   "en": "en/activity.mp3",
+   "zh": "zh/activity.mp3",
+   "zhText": "活動；活動力"
+  },
+  "actor": {
+   "en": "en/actor.mp3",
+   "zh": "zh/actor.mp3",
+   "zhText": "男演員"
+  }
+ },
+ "phrases": {
+  "1": "phrases/1.mp3",
+  "2": "phrases/2.mp3",
+  "3": "phrases/3.mp3",
+  "4": "phrases/4.mp3",
+  "answer-zh": "phrases/answer-zh.mp3",
+  "answer-en": "phrases/answer-en.mp3",
+  "correct": "phrases/correct.mp3",
+  "wrong": "phrases/wrong.mp3"
+ }
+}

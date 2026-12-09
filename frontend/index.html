@@ -13,7 +13,7 @@
     <a href="#dashboard">總覽</a>
     <a href="#words">單字</a>
     <a href="#add">新增</a>
-    <a href="#review">測驗</a>
+    <a href="#review">小考</a>
   </nav>
   <span id="status" class="status" title="後端連線狀態">連線中…</span>
 </header>
@@ -86,38 +86,33 @@
   <!-- ===== Quiz ===== -->
   <section id="view-review" class="view">
     <div id="quiz-setup" class="card form wide">
-      <h2>測驗</h2>
+      <h2>小考</h2>
       <div class="row">
-        <label>從 Day <input id="q-from" type="number" min="1" max="1000" value="1"></label>
-        <label>到 Day <input id="q-to" type="number" min="1" max="1000" value="1"></label>
-        <label>類別
-          <select id="q-exam">
-            <option value="">學測＋指考</option>
-            <option value="gsat">學測</option>
-            <option value="ast">指考</option>
-          </select>
+        <label>考哪一天
+          <span class="day-picker">
+            <button type="button" class="secondary" id="q-prev" title="前一天">‹</button>
+            <select id="q-day"><option>載入中…</option></select>
+            <button type="button" class="secondary" id="q-next" title="下一天">›</button>
+          </span>
         </label>
       </div>
       <div class="row">
         <label>題型
           <select id="q-mode">
-            <option value="choice">選擇題：看英文選中文</option>
-            <option value="spell">拼字：看中文寫英文</option>
-            <option value="self">字卡：自己判斷記不記得</option>
+            <option value="en-zh">看英文，選中文（4 選 1）</option>
+            <option value="zh-en">看中文，選英文（4 選 1）</option>
           </select>
         </label>
         <label>題數
           <select id="q-count">
+            <option value="0" selected>這一天全部</option>
             <option value="10">10 題</option>
-            <option value="20" selected>20 題</option>
-            <option value="40">40 題</option>
-            <option value="0">全部</option>
+            <option value="20">20 題</option>
           </select>
         </label>
-        <label class="check"><input type="checkbox" id="q-unmastered" checked> 只考還沒精熟的</label>
-      </div>
+        <label class="check"><input type="checkbox" id="q-unmastered" checked> 只考還沒精熟的</label>      </div>
       <div class="actions">
-        <button type="button" id="q-start">開始測驗</button>
+        <button type="button" id="q-start">開始小考</button>
         <span id="q-msg" class="msg bad" role="status"></span>
       </div>
     </div>
@@ -126,7 +121,8 @@
       <div class="quiz-top">
         <span id="q-progress"></span>
         <span id="q-score" class="muted"></span>
-        <button type="button" class="link" id="q-quit">結束測驗</button>
+        <button type="button" class="link" id="q-replay" title="唸出題目和四個選項（R）">🔊 唸題目和選項</button>
+        <button type="button" class="link" id="q-quit">結束小考</button>
       </div>
       <div id="q-prompt" class="prompt"></div>
       <div id="q-body" class="quiz-body"></div>

@@ -81,11 +81,15 @@ button.link.danger { color: var(--bad); }
 .bad { color: var(--bad); }
 
 /* Quiz */
+.day-picker { display: flex; gap: 6px; font-weight: normal; }
+.day-picker select { flex: 1; min-width: 260px; }
+.day-picker button { padding: 4px 14px; font-size: 1.1rem; }
 .quiz { max-width: 760px; }
 .quiz-top { display: flex; gap: 16px; align-items: center; }
 .quiz-top #q-quit { margin-left: auto; }
 .prompt { text-align: center; margin: 28px 0 20px; }
 .big { font-size: 1.8rem; font-weight: 700; line-height: 1.3; }
+button.speak { font-size: 1.2rem; vertical-align: middle; margin-left: 6px; }
 .quiz-body { display: flex; justify-content: center; }
 .choices { display: grid; gap: 10px; width: 100%; }
 .choices.two { grid-template-columns: 1fr 1fr; }

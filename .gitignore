@@ -3,6 +3,5 @@ node_modules/
 tools/
 # Local database files
 data/
-dynamodb-local-metadata.json
-*.log
+dynamodb-local-metadata.json*.log
 .env
